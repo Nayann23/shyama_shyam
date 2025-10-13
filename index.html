@@ -1,601 +1,449 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>Masonry Animation with Lenis</title>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Radha Masonry Gallery — Lenis + GSAP + ScrollTrigger</title>
+  <!-- Include Poppins Font in your head -->
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS (for layout only) -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/lenis@1.1.18/dist/lenis.min.js"></script>
 
   <style>
-    /* subtle gradient + vignette so images still pop on dark background */
-    .layout-container {
-      position: relative;
-      background: radial-gradient(1200px 600px at 10% 10%, rgba(48, 20, 56, 0.24), transparent 10%),
-                  radial-gradient(1000px 500px at 90% 90%, rgba(10, 12, 36, 0.18), transparent 10%),
-                  linear-gradient(180deg, #050406 0%, #07050a 100%);
-      min-height: 100vh;
-    }
-
-    .layout-container::before {
-      content: "";
-      position: absolute;
-      inset: 0;
-      background-image: radial-gradient(circle at 50% 20%, rgba(255,255,255,0.02), transparent 10%);
-      pointer-events: none;
-      mix-blend-mode: overlay;
-    }
-
-    /* Masonry image style improvements (no scale/transform) */
-    .masonry-layout img {
-      display: block;
-      width: 100%;
-      border-radius: 0.75rem;
-      margin-bottom: 1rem;
-      will-change: opacity;
-      backface-visibility: hidden;
-      transform-origin: center center;
-      transition: opacity 0.28s cubic-bezier(.22,.8,.1,1), box-shadow 0.22s ease;
-      box-shadow: 0 6px 18px rgba(0,0,0,0.45);
-      cursor: pointer;
-    }
-
-    .masonry-layout img:hover {
-      box-shadow: 0 10px 30px rgba(0,0,0,0.55);
-    }
-
-    /* Back-to-portfolio button (top-left) */
-    .back-portfolio {
-      position: fixed;
-      top: 18px;
-      left: 18px;
-      z-index: 9999;
-      background: rgba(255,255,255,0.04);
-      color: #f8fafc;
-      padding: 8px 12px;
-      border-radius: 10px;
-      font-size: 13px;
-      backdrop-filter: blur(6px);
-      border: 1px solid rgba(255,255,255,0.04);
-      text-decoration: none;
-    }
-    .back-portfolio:hover { transform: translateY(-1px); }
-
-   
-    /* Lightbox / modal (centered and responsive) */
-    #lightbox {
-      position: fixed;
-      inset: 0;
-      display: none;
-      align-items: center;
-      justify-content: center;
-      z-index: 10000;
-      background: rgba(0,0,0,0.75);
-      padding: 24px;
-    }
-    #lightbox.open { display: flex; }
-
-    /* inner box uses flex to center content */
-    .box {
-      width: 100%;
-      max-width: 980px;
-      max-height: 92vh;
-      position: relative;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 12px;
-    }
-
-    /* ensure the image scales properly on all screens and is centered */
-    #lightboxImg {
-      width: auto;
-      max-width: 100%;
-      max-height: calc(100vh - 48px); /* provide space for close button & padding */
-      border-radius: 12px;
-      box-shadow: 0 20px 50px rgba(0,0,0,0.7);
-      object-fit: contain;
-      display: block;
-    }
-
-    .lightbox-close {
-      position: absolute;
-      top: 10px;
-      right: 10px;
-      background: rgba(255,255,255,0.08);
+    html, body {
+      margin: 0;
+      background: #000;
       color: #fff;
-      border: 1px solid rgba(255,255,255,0.06);
-      padding: 8px 10px;
-      border-radius: 8px;
-      cursor: pointer;
-      font-size: 14px;
-      backdrop-filter: blur(4px);
-      z-index: 2;
+      min-height: 100%;
+      overflow-y: auto; /* native scrolling (Lenis will wrap this) */
+      -webkit-font-smoothing: antialiased;
     }
 
-    /* make padding lighter on small screens so the image can use more room */
-    @media (max-width: 640px) {
-      #lightbox { padding: 8px; }
-      .box { max-width: 98vw; max-height: calc(100vh - 20px); }
-      #lightboxImg { max-height: calc(100vh - 48px); }
-      .lightbox-close { top: 6px; right: 6px; padding: 6px 8px; font-size: 13px; }
+    #gallery {
+      column-gap: 12px;
+      padding: 12px;
     }
-    @media (max-width: 420px) {
-      #lightboxImg { max-height: calc(100vh - 44px); }
+    @media (min-width: 640px) { #gallery { column-gap: 16px; } }
+    @media (min-width: 768px) { #gallery { column-gap: 18px; } }
+
+    .break-inside-avoid { break-inside: avoid; -webkit-column-break-inside: avoid; }
+
+    /* NOTE: initial visual state only. Animations are performed with GSAP+ScrollTrigger. */
+    img.gallery-img {
+      width: 100%;
+      display: block;
+      border-radius: 0.75rem;
+      opacity: 0;           /* initial hidden — GSAP will animate to opacity:1 */
+      transform: translateY(12px); /* initial offset — GSAP will animate to y:0 */
+      will-change: transform, opacity;
+      pointer-events: auto;
     }
 
-    /* small tweaks for general responsiveness */
-    @media (max-width: 840px) {
-      .box { max-width: 92vw; }
+    /* Modal centered */
+    #modal {
+      display: none;
+      justify-content: center;
+      align-items: center;
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background-color: rgba(0,0,0,0.85);
+      pointer-events: none;
+    }
+    #modal.show { display: flex; pointer-events: auto; }
+
+    #modal img {
+      max-width: 85vw;
+      max-height: 85vh;
+      border-radius: 1rem;
+      opacity: 0;
+      transform: scale(0.92);
+      will-change: transform, opacity;
+      display: block;
     }
 
-     #bottom {
-        position: fixed;
-        bottom: 0;
-        left: 0;
-        width: 100%;
-        padding: 30px 65px;
-        display: -webkit-box;
-        display: -ms-flexbox;
-        display: flex;
-        -webkit-box-align: center;
-        -ms-flex-align: center;
-        align-items: center;
-        -webkit-box-pack: justify;
-        -ms-flex-pack: justify;
-        justify-content: space-between;
-        z-index: 10;
-        pointer-events: none;
-      }
+    /* Loader Spinner (centered) */
+    .loader {
+      border: 3px solid rgba(255, 255, 255, 0.14);
+      border-top: 3px solid #fff;
+      border-radius: 50%;
+      width: 38px;
+      height: 38px;
+      animation: spin 1s linear infinite;
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 70;
+      display: none;
+    }
+    @keyframes spin { 100% { transform: rotate(360deg); } }
 
-      #sound {
-        -webkit-transform: rotate(-90deg);
-        -ms-transform: rotate(-90deg);
-        transform: rotate(-90deg);
-        text-transform: uppercase;
-        -webkit-transform-origin: left;
-        -ms-transform-origin: left;
-        transform-origin: left;
-        font-size: 11px;
-        z-index: 9;
-        width: 100px;
-        margin-bottom: -2vw;
-        pointer-events: all;
-      font-family: "Zen Dots", sans-serif;
-      }
+    /* accessibility */
+    button:focus, a:focus { outline: 2px solid rgba(255,255,255,0.6); outline-offset: 2px; }
 
-      #sound h2 {
-        color: rgb(55, 53, 53);
-        font-weight: 900;
-        cursor: pointer;
-        font-family: sans-serif;
-      }
 
-      #sound h2 span {
-        color: rgb(255, 255, 255);
-      }
 
-      #sound h2:hover {
-        color: rgb(255, 255, 255);
-      }
 
-      /* small toast used by expandAndShow */
-      .mini-toast {
-        position: fixed;
-        left: 50%;
-        transform: translateX(-50%);
-        bottom: 18px;
-        background: rgba(8,8,8,0.84);
-        color: #fff;
-        padding: 10px 14px;
-        border-radius: 10px;
-        font-size: 13px;
-        z-index: 12000;
-        pointer-events: none;
-        opacity: 0;
-        transition: opacity 300ms ease, transform 300ms ease;
-      }
-      .mini-toast.show {
-        opacity: 1;
-        transform: translateX(-50%) translateY(0);
-      }
+
+
+#bottom{
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  padding: 30px 65px;
+  display: -webkit-box;
+  display: -ms-flexbox;
+  display: flex;
+  -webkit-box-align: center;
+      -ms-flex-align: center;
+          align-items: center;
+  -webkit-box-pack: justify;
+      -ms-flex-pack: justify;
+          justify-content: space-between;
+  z-index: 10;
+  pointer-events: none;
+}
+
+#sound{
+  -webkit-transform: rotate(-90deg);
+      -ms-transform: rotate(-90deg);
+          transform: rotate(-90deg);
+  text-transform: uppercase;
+  -webkit-transform-origin: left;
+      -ms-transform-origin: left;
+          transform-origin: left;
+  font-size: 11px;
+  z-index: 9;
+  font-family: 'Poppins';
+  mix-blend-mode: difference;
+  width: 100px;
+  margin-bottom: -2vw;
+  pointer-events: all;
+}
+#sound h2{
+  color: rgb(55, 53, 53);
+  font-weight: 900;
+  cursor: pointer;
+  font-family: 'Poppins';
+}
+#sound h2 span{
+  color: rgb(255, 255, 255);
+}
+#sound h2:hover{
+  color: rgb(255, 255, 255);
+}
+
+@media (max-width:600px) {
+  
+  .name{
+
+    font-size: 3vw;
+    text-align: start;
+  }
+  .subheading{
+    font-size: 2vw;
+  }
+  .logo h1, .logo h1 span{
+  font-size: 4.5vw;
+  }
+  
+  .menu a{
+    font-size: 6vw;
+  }
+
+  #sound{
+
+    position: relative;
+    left: -12vw;
+  }
+  #time{
+
+    position: relative;
+    top: -6vh;
+  }
+  #location{
+    position: relative;
+    top: -6vh;
+
+  }
+  
+
+}
+
+
   </style>
 </head>
 <body>
 
-      <!-- Music Control Section Code Here-->
+<main class="min-h-screen p-4 sm:p-4 md:p-6 lg:p-16 xl:p-20">
+
+
+
+<section class="bg-black/50 backdrop-blur-md text-white py-12 px-6">
+  <div class="max-w-6xl">
+    <p class="font-light tracking-wide leading-relaxed text-sm sm:text-base md:text-lg" style="font-family: 'Poppins', sans-serif;">
+      Welcome, dear devotee 🌸🙏<br><br>
+      Just as you hold Radha-Krishna 💖✨ close to your heart, this page is created with love, devotion, and deep respect 🕊️🌺. Every effort behind it is meant to honor you, celebrate your devotion, and offer a space where your heart can feel joy and peace 😌💫.<br><br>
+      The intention is pure: to connect with your heart, to honor the love and reverence you carry for the Divine, and to remind you that your devotion is cherished. May this page bring a gentle smile 😊, fill your heart with serenity 🕊️, and let you feel the warmth, respect, and devotion with which it was created. When the devotees are happy, Shyam is happy too, and through your joy, this offering becomes a blessing 🌟.
+    </p>
+
+    <!-- Motivational Line -->
+    <p class="mt-6 font-medium text-sm sm:text-base md:text-lg text-yellow-200" style="font-family: 'Poppins', sans-serif;">
+      Keep walking the path of devotion and love 💫✨ – you are on the right track, and your heart is exactly where it should be 🌸🙏.
+    </p>
+
+    <!-- Back to Portfolio Button -->
+    <div class="mt-6">
+      <a href="https://nayan-portfolio-nine.vercel.app/" class="inline-block bg-black border border-2 text-white font-medium py-2 px-5 rounded-md shadow-md hover:bg-gray-100 transition">
+        ← Back to Portfolio
+      </a>
+    </div>
+
+  </div>
+</section>
+
+
     <div id="bottom">
-      <div id="sound" role="button" aria-pressed="false" tabindex="0">
-        <h2>sound <span>on</span></h2>
-      </div>
-    </div>  
+            <div id="sound">
+              <h2>sound <span>on</span></h2>
+            </div>
+          </div>
+  <!-- Gallery -->
+    <section id="gallery" class="columns-2 sm:columns-3 md:columns-4 lg:columns-5" aria-live="polite"></section>
+  </main>
 
-
-  <div class="min-h-screen bg-black w-full overflow-hidden">
-    <div class="layout-container">
-      <!-- Back button: replace href with your portfolio URL -->
-      <a class="back-portfolio" href="https://nayan-portfolio-nine.vercel.app/" title="Back to portfolio "> Back to Portfolio</a>
-
- 
-
-      <div class="masonry-layout p-10 md:p-20 columns-[220px]">
-        <!-- images (keep the same src list) -->
-        <img src="./img/Radha (1).jpg" class="w-[100%] mb-[1rem] rounded-lg"  alt="">
-        <img src="./img/Radha (2).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (3).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (4).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (5).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (6).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (7).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (8).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (9).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (10).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (11).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (12).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (13).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (14).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (15).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (16).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (17).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (18).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (19).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (20).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (21).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (22).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (23).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (24).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (25).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (26).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (27).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (28).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (29).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (30).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (31).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (32).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (33).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (34).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (35).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (36).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (37).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (38).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (39).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (40).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (41).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (42).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (43).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (44).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (45).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (46).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (47).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (48).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (49).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (50).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (51).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (52).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (53).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (54).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (55).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (56).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (57).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (58).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (59).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (60).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (61).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (62).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (63).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (64).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (65).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (66).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (67).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (68).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (69).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (70).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (71).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (72).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (73).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (74).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (75).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (76).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (77).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (78).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (79).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (80).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (81).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (82).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (83).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (84).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (85).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (86).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (87).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (88).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (89).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (90).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (91).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (92).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (93).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (94).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (95).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (96).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (97).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (98).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (99).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (100).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (101).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (102).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (103).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (104).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-        <img src="./img/Radha (105).jpg" class="w-[100%] mb-[1rem] rounded-lg" alt="">
-      </div>
-    </div>
+  <!-- Modal -->
+  <div id="modal" aria-hidden="true" role="dialog" aria-modal="true">
+    <div id="loader" class="loader" role="status" aria-hidden="true"></div>
+    <img id="modalImage" alt="Large view" />
   </div>
 
-  <!-- Lightbox / Modal (centered, no prev/next, no caption) -->
-  <div id="lightbox" role="dialog" aria-modal="true" aria-hidden="true">
-    <div class="box" role="document">
-      <button class="lightbox-close" aria-label="Close">✕</button>
-      <img id="lightboxImg" src="" alt="" />
-    </div>
-  </div>
-
-  <!-- Scripts -->
+  <!-- GSAP + ScrollTrigger + Lenis -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"
-    integrity="sha512-onMTRKJBKz8M1TnqqDuGBlowlH0ohFzMXYRNebz+yOcc5TQr/zAKsthzhuv0hiyUKEiQEQXEynnXCvNTOk50dg=="
-    crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/ScrollTrigger.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@studio-freight/lenis@1.0.24/bundled/lenis.min.js"></script>
 
   <script>
-    
-    // Keep GSAP/Lenis and animations intact; no scaling behavior
+    // Register plugin
     gsap.registerPlugin(ScrollTrigger);
 
-    const lenis = new Lenis({
-      duration: 1.2,
-      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
-      smoothWheel: true,
-      smoothTouch: true
-    });
+    // 1) Build image list (1..105)
+    const images = Array.from({ length: 105 }, (_, i) => `img/Radha (${i + 1}).jpg`);
 
-    function raf(time) {
-      lenis.raf(time);
-      ScrollTrigger.update();
-      requestAnimationFrame(raf);
+    // 2) Shuffle using Fisher-Yates (no repeats)
+    function shuffleArray(arr) {
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      return arr;
     }
-    requestAnimationFrame(raf);
+    shuffleArray(images);
 
-    document.addEventListener("DOMContentLoaded", () => {
-      const images = document.querySelectorAll(".masonry-layout img");
+    // DOM refs
+    const gallery = document.getElementById('gallery');
+    const modal = document.getElementById('modal');
+    const modalImage = document.getElementById('modalImage');
+    const loader = document.getElementById('loader');
 
-      images.forEach((img) => {
-        gsap.fromTo(
-          img,
-          {
-            opacity: 0,
-            transform: "rotate3d(-2, 0, 0, 45deg)"
-          },
-          {
-            opacity: 1,
-            transform: "rotate3d(0, 0, 0, 0)",
-            duration: 0.6,
-            scrollTrigger: {
-              trigger: img,
-              start: "top 100%",
-              end: "top 50%",
-              toggleActions: "play none none none",
-              scrub: true,
-              markers: false
-            }
-          }
-        );
+    let currentIndex = 0;
+
+    // 3) Render placeholders (data-src only)
+    function renderGallery() {
+      gallery.innerHTML = '';
+      images.forEach((src, i) => {
+        const fig = document.createElement('figure');
+        fig.className = 'mb-3 break-inside-avoid';
+        const img = document.createElement('img');
+
+        img.className = 'gallery-img';
+        img.dataset.src = src;             // actual load only when observed
+        img.alt = `Radha Image ${i + 1}`;
+        img.loading = 'lazy';
+        img.setAttribute('data-index', i);
+        img.style.opacity = 0;
+        img.style.transform = 'translateY(12px)';
+        img.addEventListener('click', () => openModal(i));
+
+        fig.appendChild(img);
+        gallery.appendChild(fig);
       });
-    });
-  </script>
+    }
 
-  <script>
-    // 1) Lazy-load images
-    document.addEventListener('DOMContentLoaded', () => {
-      document.querySelectorAll('.masonry-layout img').forEach(img => {
-        try { img.setAttribute('loading', 'lazy'); } catch(e) {}
+    renderGallery();
+
+    // 4) IntersectionObserver: lazy-load images only when near viewport
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (!entry.isIntersecting) return;
+        const img = entry.target;
+        // set src to start loading
+        img.src = img.dataset.src;
+
+        // on load: animate via GSAP + ScrollTrigger (so animations are tied to scroll)
+        img.addEventListener('load', function onLoad() {
+          img.removeEventListener('load', onLoad);
+          // remove data-src to avoid re-processing
+          img.removeAttribute('data-src');
+
+          // Create a ScrollTrigger animation for this image.
+          // Using immediateRender:false to avoid running before scroll triggers.
+          gsap.fromTo(img,
+            { opacity: 0, y: 16 },
+            {
+              opacity: 1,
+              y: 0,
+              duration: 0.6,
+              ease: 'power2.out',
+              scrollTrigger: {
+                trigger: img,
+                start: 'top 92%',
+                end: 'bottom 60%',
+                toggleActions: 'play none none reverse',
+                // markers: true, // enable for debugging
+              }
+            });
+        }, { once: true });
+
+        // If image fails to load, hide it to prevent broken placeholder
+        img.addEventListener('error', function onErr() {
+          img.removeEventListener('error', onErr);
+          // replace with a visually empty spacer to keep layout stable
+          img.style.display = 'none';
+        }, { once: true });
+
+        io.unobserve(img);
       });
-    });
+    }, { rootMargin: '250px 0px' });
 
-    // 2) Lightbox logic (open clicked image; no prev/next; no caption) + scroll lock
-    (function(){
-      const masonryImgs = Array.from(document.querySelectorAll('.masonry-layout img'));
-      const lightbox = document.getElementById('lightbox');
-      const lightboxImg = document.getElementById('lightboxImg');
-      const btnClose = document.querySelector('.lightbox-close');
+    // Observe placeholders
+    document.querySelectorAll('img[data-src]').forEach(img => io.observe(img));
 
-      function lockScroll() {
-        // store current overflow and lock scroll
-        document.documentElement.style.overflow = 'hidden';
-        document.body.style.overflow = 'hidden';
-      }
-      function unlockScroll() {
-        document.documentElement.style.overflow = '';
-        document.body.style.overflow = '';
-      }
-
-      function openLightbox(index) {
-        const img = masonryImgs[index];
-        if(!img) return;
-        lightboxImg.src = img.src;
-        lightboxImg.alt = img.alt || '';
-        lightbox.classList.add('open');
-        lightbox.setAttribute('aria-hidden', 'false');
-        lockScroll();
-        try { gsap.fromTo(lightboxImg, { opacity: 0 }, { opacity: 1, duration: 0.36, ease: "power2.out" }); } catch(e){}
-      }
-
-      function closeLightbox() {
-        lightbox.classList.remove('open');
-        lightbox.setAttribute('aria-hidden', 'true');
-        unlockScroll();
-        setTimeout(() => { lightboxImg.src = ""; }, 300);
-      }
-
-      // Important: prevent the click that opens the lightbox from bubbling to document,
-      // otherwise the document click handler (below) would immediately close it.
-      masonryImgs.forEach((img, idx) => {
-        img.addEventListener('click', (e) => {
-          e.stopPropagation(); // <-- prevent immediate close
-          openLightbox(idx);
-        });
+    // 5) Lenis smooth scrolling (configured to not block wheel)
+    // Integrate with ScrollTrigger by calling ScrollTrigger.update() inside RAF loop
+    try {
+      const lenis = new Lenis({
+        duration: 1.2,
+        easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)), // smooth easing (example)
+        smooth: true,
+        wheelMultiplier: 230,
+        // allow keyboard and touch by default
       });
 
-      // Remove/disable the close button's functionality (button stays visible but does nothing)
-      // btnClose.addEventListener('click', closeLightbox); // intentionally removed
+      function raf(time) {
+        lenis.raf(time);
+        ScrollTrigger.update();
+        requestAnimationFrame(raf);
+      }
+      requestAnimationFrame(raf);
 
-      // Escape closes the lightbox (keep this behavior)
-      document.addEventListener('keydown', (e) => {
-        if(lightbox.classList.contains('open') && e.key === 'Escape') closeLightbox();
+      // Optional: Update ScrollTrigger on resize to keep triggers correct
+      window.addEventListener('resize', () => {
+        ScrollTrigger.refresh();
       });
+    } catch (err) {
+      console.warn('Lenis failed to initialize — falling back to native scroll:', err);
+    }
 
-      // clicking outside image previously closed only when target === lightbox.
-      // Now: clicking anywhere on the document will close the open lightbox.
-      document.addEventListener('click', (e) => {
-        if (lightbox.classList.contains('open')) {
-          closeLightbox();
+    // 6) Modal handling: only show when large image fully loaded
+    function openModal(index) {
+      currentIndex = index;
+      const src = images[index];
+
+      // show loader, hide image
+      loader.style.display = 'block';
+      modalImage.style.display = 'none';
+      modal.classList.add('show');
+      modal.setAttribute('aria-hidden', 'false');
+
+      // ensure previous src cleared
+      modalImage.removeAttribute('src');
+
+      // start loading
+      modalImage.src = src;
+
+      // on success -> animate in with GSAP
+      modalImage.addEventListener('load', function onLoad() {
+        modalImage.removeEventListener('load', onLoad);
+        loader.style.display = 'none';
+        modalImage.style.display = 'block';
+        gsap.set(modalImage, { opacity: 0, scale: 0.92 });
+        gsap.to(modalImage, { opacity: 1, scale: 0.96, duration: 0.36, ease: 'power3.out' });
+      }, { once: true });
+
+      modalImage.addEventListener('error', function onError() {
+        modalImage.removeEventListener('error', onError);
+        loader.style.display = 'none';
+        // gracefully close modal if image missing
+        setTimeout(() => closeModal(), 450);
+      }, { once: true });
+    }
+
+    // Close modal helper
+    function closeModal() {
+      gsap.to(modalImage, {
+        opacity: 0,
+        scale: 0.9,
+        duration: 0.22,
+        onComplete: () => {
+          modal.classList.remove('show');
+          modal.setAttribute('aria-hidden', 'true');
+          modalImage.removeAttribute('src');
         }
       });
+    }
 
-      // keep the original overlay click handler too (harmless)
-      lightbox.addEventListener('click', (e) => {
-        if(e.target === lightbox) closeLightbox();
-      });
-    })();
-
-    // small entrance animation
-    document.addEventListener('DOMContentLoaded', () => {
-      try {
-        gsap.from('.layout-container', { opacity: 0, y: 12, duration: 0.6, ease: "power2.out" });
-      } catch(e) {}
+    // Close on backdrop/image click or Esc; navigate with arrows
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal || e.target === modalImage) closeModal();
     });
 
-    gsap.registerPlugin(ScrollTrigger);
-
-    document.addEventListener("DOMContentLoaded", (event) => {
-      const images = document.querySelectorAll(".masonry-layout img");
-
-      images.forEach((img) => {
-        gsap.fromTo(
-          img,
-          {
-            opacity: 0,
-            transform: "rotate3d(-2, 0, 0, 45deg)", // Correct spelling of transform
-          },
-          {
-            opacity: 1,
-            duration: 0.4,
-            transform: "rotate3d(0, 0, 0, 0)", // End transformation to normal
-            scrollTrigger: {
-              trigger: img, // Element to trigger animation
-              start: "top 100%", // Start animation when the top of the image reaches 100% of the viewport
-              end: "top 20%", // End animation when the top of the image reaches 20% of the viewport
-              toggleActions: "play none play none", // Play animation on scroll, no actions on leaving viewport
-              markers: false, // Set to true for debugging scroll positions
-              scrub: 0.2, // Smooth scrubbing effect
-            },
-          }
-        );
-      });
-    });
-
-
-    
-// Sound toggle behavior
-// --- SAFEGUARD / minimal implementations added so onSoundClick works without runtime errors ---
-// Minimal variables and helper functions are provided below. They are intentionally lightweight
-// and non-intrusive so the rest of your page logic remains unchanged.
-
-let audioPlayer = null;
-let musicPlayingState = false;
-
-function pickRandomNoRepeat(arr, usedSet) {
-  if (!Array.isArray(arr) || arr.length === 0) return "";
-  // If all used, clear to allow repeats
-  if (usedSet.size >= arr.length) usedSet.clear();
-  const unused = arr.filter(x => !usedSet.has(x));
-  const pick = unused[Math.floor(Math.random() * unused.length)];
-  usedSet.add(pick);
-  return pick;
-}
-
-function expandAndShow(msg, timeout = 3000) {
-  if (!msg) return;
-  let toast = document.querySelector('.mini-toast');
-  if (!toast) {
-    toast = document.createElement('div');
-    toast.className = 'mini-toast';
-    document.body.appendChild(toast);
-  }
-  toast.textContent = msg;
-  // show
-  toast.classList.add('show');
-  clearTimeout(toast._timeoutId);
-  toast._timeoutId = setTimeout(() => {
-    toast.classList.remove('show');
-  }, timeout);
-}
-
-function resetIdleTimer() {
-  // placeholder - keep as no-op so existing calls do not fail
-}
-
-// Prepare audioPlayer safely when DOM is ready
-document.addEventListener('DOMContentLoaded', () => {
-  try {
-    audioPlayer = new Audio('Krishna.mp3');
-    audioPlayer.loop = true;
-    audioPlayer.preload = 'auto';
-    audioPlayer.volume = 0.28;
-    // start muted - user must trigger to play in many browsers
-    audioPlayer.muted = true;
-  } catch (e) {
-    audioPlayer = null;
-  }
-
-  // wire the #sound control to the click handler so onSoundClick is usable
-  const soundEl = document.getElementById('sound');
-  if (soundEl) {
-    soundEl.addEventListener('click', () => onSoundClick());
-    // also keyboard activation
-    soundEl.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        onSoundClick();
+    window.addEventListener('keydown', (e) => {
+      if (!modal.classList.contains('show')) return;
+      if (e.key === 'Escape') closeModal();
+      else if (e.key === 'ArrowLeft') {
+        currentIndex = (currentIndex - 1 + images.length) % images.length;
+        openModal(currentIndex);
+      } else if (e.key === 'ArrowRight') {
+        currentIndex = (currentIndex + 1) % images.length;
+        openModal(currentIndex);
       }
     });
-  }
-});
 
-function onSoundClick() {
-  musicPlayingState = !musicPlayingState;
-  if (audioPlayer instanceof HTMLAudioElement) {
-    if (musicPlayingState) {
-      // unmute and play
-      audioPlayer.muted = false;
-      audioPlayer.currentTime = 0;
-      audioPlayer.play().catch(() => {
-        /* autoplay blocked - user interaction required — we already are in user click */
-      });
+    // Make ScrollTrigger refresh when images are added/loaded (helps trigger positions)
+    const refreshObserver = new MutationObserver(() => ScrollTrigger.refresh());
+    refreshObserver.observe(gallery, { childList: true, subtree: true });
+
+    // initial refresh to ensure triggers pick up elements
+    window.addEventListener('load', () => ScrollTrigger.refresh());
+
+
+
+
+    // Sound Toggle Function
+function sound() {
+  var sound = document.querySelector("#sound h2");
+  var spann = document.querySelector("#sound h2 span");
+  var aud = new Audio("Krishna.mp3");
+  var click = true;
+  sound.addEventListener("click", function () {
+    if (click == true) {
+      aud.play();
+      aud.loop = true;
+      spann.textContent = "off";
+      click = false;
     } else {
-      audioPlayer.pause();
+      aud.pause();
+      spann.textContent = "on";
+      click = true;
     }
-  }
-  const arr = musicPlayingState ? soundMessagesPlaying : soundMessagesStopped;
-  const msg = pickRandomNoRepeat(arr, usedSoundMsgs);
-  expandAndShow(msg, 4000);
-  resetIdleTimer();
-
-  // update accessible state on the sound element
-  const soundEl = document.getElementById('sound');
-  if (soundEl) {
-    soundEl.setAttribute('aria-pressed', String(!!musicPlayingState));
-  }
+  });
 }
 
-
+sound();
   </script>
 </body>
 </html>
